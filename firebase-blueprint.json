@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "ChecklistTemplate": {
+      "title": "ChecklistTemplate",
+      "description": "Reusable ordered list of default inspection items owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the template."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded ordered list of template item maps containing id, name, and sortOrder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "items", "createdAt", "updatedAt"]
+    },
+    "Tenancy": {
+      "title": "Tenancy",
+      "description": "Paired move-in and move-out inspection record for a property unit and tenant.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "propertyUnit": {
+          "type": "string",
+          "description": "Property or unit identifier (e.g., Apt 4B)."
+        },
+        "tenantName": {
+          "type": "string",
+          "description": "Name of the tenant occupying the unit."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["MOVE_IN_PROGRESS", "ACTIVE_OCCUPIED", "COMPLETED"],
+          "description": "Lifecycle status of the tenancy inspection pair."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of checklist item comparison states with move-in and move-out condition, date, and remarks."
+        },
+        "moveInNotes": {
+          "type": "string",
+          "description": "General notes recorded during move-in inspection."
+        },
+        "moveOutNotes": {
+          "type": "string",
+          "description": "General notes recorded during move-out inspection."
+        },
+        "moveInInspectorName": {
+          "type": "string",
+          "description": "Inspector name for move-in sign-off."
+        },
+        "moveInTenantSignerName": {
+          "type": "string",
+          "description": "Tenant signer name for move-in sign-off."
+        },
+        "moveInInspectorSig": {
+          "type": "string",
+          "description": "Compact normalized vector stroke path for move-in inspector signature."
+        },
+        "moveInTenantSig": {
+          "type": "string",
+          "description": "Compact normalized vector stroke path for move-in tenant signature."
+        },
+        "moveOutInspectorName": {
+          "type": "string",
+          "description": "Inspector name for move-out sign-off."
+        },
+        "moveOutTenantSignerName": {
+          "type": "string",
+          "description": "Tenant signer name for move-out sign-off."
+        },
+        "moveOutInspectorSig": {
+          "type": "string",
+          "description": "Compact normalized vector stroke path for move-out inspector signature."
+        },
+        "moveOutTenantSig": {
+          "type": "string",
+          "description": "Compact normalized vector stroke path for move-out tenant signature."
+        },
+        "photoCount": {
+          "type": "integer",
+          "description": "Cached count of attached evidence photos for summary cards."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "propertyUnit", "tenantName", "status", "items", "photoCount", "createdAt", "updatedAt"]
+    },
+    "InspectionPhoto": {
+      "title": "InspectionPhoto",
+      "description": "Compressed JPEG evidence photo attached to a specific checklist item and phase.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "tenancyId": {
+          "type": "string",
+          "description": "Parent tenancy document ID."
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Checklist item ID inside the tenancy."
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["MOVE_IN", "MOVE_OUT"],
+          "description": "Inspection phase the photo belongs to."
+        },
+        "jpegBase64": {
+          "type": "string",
+          "description": "Base64-encoded compressed JPEG image thumbnail."
+        },
+        "caption": {
+          "type": "string",
+          "description": "Optional short caption describing the photo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "tenancyId", "itemId", "phase", "jpegBase64", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/ChecklistTemplate" },
+      "description": "Per-user customizable default inspection checklist templates."
+    },
+    "/users/{userId}/tenancies/{tenancyId}": {
+      "schema": { "$ref": "#/entities/Tenancy" },
+      "description": "Per-user linked move-in and move-out unit inspection records."
+    },
+    "/users/{userId}/tenancies/{tenancyId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/InspectionPhoto" },
+      "description": "Per-user compressed JPEG photo attachments scoped to a tenancy inspection."
+    }
+  }
+}

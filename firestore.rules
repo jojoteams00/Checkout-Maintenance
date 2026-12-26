@@ -1,0 +1,162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPastOrNowTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidTemplate(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.items is list && data.items.size() <= 100 &&
+             (data.items.size() == 0 || data.items[0] is map) &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidTenancy(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.propertyUnit is string && data.propertyUnit.size() >= 1 && data.propertyUnit.size() <= 120 &&
+             data.tenantName is string && data.tenantName.size() <= 120 &&
+             data.status is string && data.status in ['MOVE_IN_PROGRESS', 'ACTIVE_OCCUPIED', 'COMPLETED'] &&
+             data.items is list && data.items.size() <= 100 &&
+             (data.items.size() == 0 || data.items[0] is map) &&
+             isOptionalBoundedString(data, 'moveInNotes', 4000) &&
+             isOptionalBoundedString(data, 'moveOutNotes', 4000) &&
+             isOptionalBoundedString(data, 'moveInInspectorName', 120) &&
+             isOptionalBoundedString(data, 'moveInTenantSignerName', 120) &&
+             isOptionalBoundedString(data, 'moveInInspectorSig', 60000) &&
+             isOptionalBoundedString(data, 'moveInTenantSig', 60000) &&
+             isOptionalBoundedString(data, 'moveOutInspectorName', 120) &&
+             isOptionalBoundedString(data, 'moveOutTenantSignerName', 120) &&
+             isOptionalBoundedString(data, 'moveOutInspectorSig', 60000) &&
+             isOptionalBoundedString(data, 'moveOutTenantSig', 60000) &&
+             data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 600 &&
+             isValidPastOrNowTimestamp(data.createdAt) &&
+             isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidPhoto(data, userId, tenancyId) {
+      return data.userId is string && data.userId == userId &&
+             data.tenancyId is string && data.tenancyId == tenancyId &&
+             data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128 &&
+             data.phase is string && data.phase in ['MOVE_IN', 'MOVE_OUT'] &&
+             data.jpegBase64 is string && data.jpegBase64.size() >= 10 && data.jpegBase64.size() <= 350000 &&
+             isOptionalBoundedString(data, 'caption', 200) &&
+             isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId}/templates/{templateId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(templateId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(templateId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'items', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'items', 'createdAt', 'updatedAt']) &&
+                       isValidTemplate(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(templateId) &&
+                       isValidTemplate(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'items', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(templateId);
+    }
+
+    match /users/{userId}/tenancies/{tenancyId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(tenancyId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tenancyId) &&
+                       incoming().keys().hasAll(['userId', 'propertyUnit', 'tenantName', 'status', 'items', 'photoCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'propertyUnit', 'tenantName', 'status', 'items',
+                         'moveInNotes', 'moveOutNotes',
+                         'moveInInspectorName', 'moveInTenantSignerName', 'moveInInspectorSig', 'moveInTenantSig',
+                         'moveOutInspectorName', 'moveOutTenantSignerName', 'moveOutInspectorSig', 'moveOutTenantSig',
+                         'photoCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTenancy(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tenancyId) &&
+                       isValidTenancy(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'propertyUnit', 'tenantName', 'status', 'items',
+                         'moveInNotes', 'moveOutNotes',
+                         'moveInInspectorName', 'moveInTenantSignerName', 'moveInInspectorSig', 'moveInTenantSig',
+                         'moveOutInspectorName', 'moveOutTenantSignerName', 'moveOutInspectorSig', 'moveOutTenantSig',
+                         'photoCount', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(tenancyId);
+
+      match /photos/{photoId} {
+        allow list: if isOwner(userId) && isValidId(tenancyId);
+        allow get: if isOwner(userId) && isValidId(tenancyId) && isValidId(photoId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tenancyId) &&
+                         isValidId(photoId) &&
+                         incoming().keys().hasAll(['userId', 'tenancyId', 'itemId', 'phase', 'jpegBase64', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'tenancyId', 'itemId', 'phase', 'jpegBase64', 'caption', 'createdAt']) &&
+                         isValidPhoto(incoming(), userId, tenancyId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/tenancies/$(tenancyId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tenancyId) &&
+                         isValidId(photoId) &&
+                         isValidPhoto(incoming(), userId, tenancyId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().tenancyId == existing().tenancyId &&
+                         incoming().itemId == existing().itemId &&
+                         incoming().phase == existing().phase &&
+                         incoming().jpegBase64 == existing().jpegBase64 &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['caption']);
+
+        allow delete: if isOwner(userId) && isValidId(tenancyId) && isValidId(photoId);
+      }
+    }
+  }
+}

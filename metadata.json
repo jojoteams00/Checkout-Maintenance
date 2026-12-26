@@ -1,0 +1,6 @@
+{
+  "name": "UnitCheck",
+  "description": "Cloud-synced move-in and move-out property inspection checklist app with side-by-side comparison, photo evidence, digital signatures, and PDF export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
